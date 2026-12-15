@@ -2,10 +2,10 @@
 name: drift-check
 
 on:
-  schedule:
-    - cron: "0 6 * * *"
-
   workflow_dispatch:
+
+  schedule:
+    - cron: "17 6 * * *"
 
 permissions:
   contents: read
@@ -18,37 +18,34 @@ jobs:
   drift-check:
     runs-on: ubuntu-latest
 
+    env:
+      TF_HTTP_USERNAME: ${{ secrets.GITLAB_USERNAME }}
+      TF_HTTP_PASSWORD: ${{ secrets.GITLAB_TOKEN }}
+      TF_HTTP_ADDRESS: https://gitlab.com/api/v4/projects/${{ secrets.GITLAB_PROJECT_ID }}/terraform/state/drift-demo
+      TF_HTTP_LOCK_ADDRESS: https://gitlab.com/api/v4/projects/${{ secrets.GITLAB_PROJECT_ID }}/terraform/state/drift-demo/lock
+      TF_HTTP_UNLOCK_ADDRESS: https://gitlab.com/api/v4/projects/${{ secrets.GITLAB_PROJECT_ID }}/terraform/state/drift-demo/lock
+      TF_HTTP_LOCK_METHOD: POST
+      TF_HTTP_UNLOCK_METHOD: DELETE
+      TF_VAR_gitlab_token: ${{ secrets.GITLAB_TOKEN }}
+      TF_VAR_gitlab_project_id: ${{ secrets.GITLAB_PROJECT_ID }}
+
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
 
       - name: Setup Terraform
         uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: "1.17.1"
+          terraform_wrapper: false
 
       - name: Terraform Init
-        env:
-          TF_HTTP_USERNAME: ${{ secrets.GITLAB_USERNAME }}
-          TF_HTTP_PASSWORD: ${{ secrets.GITLAB_TOKEN }}
-          TF_HTTP_ADDRESS: https://gitlab.com/api/v4/projects/${{ secrets.GITLAB_PROJECT_ID }}/terraform/state/drift-demo
-          TF_HTTP_LOCK_ADDRESS: https://gitlab.com/api/v4/projects/${{ secrets.GITLAB_PROJECT_ID }}/terraform/state/drift-demo/lock
-          TF_HTTP_UNLOCK_ADDRESS: https://gitlab.com/api/v4/projects/${{ secrets.GITLAB_PROJECT_ID }}/terraform/state/drift-demo/lock
-          TF_HTTP_LOCK_METHOD: POST
-          TF_HTTP_UNLOCK_METHOD: DELETE
-          TF_VAR_gitlab_token: ${{ secrets.GITLAB_TOKEN }}
-          TF_VAR_gitlab_project_id: ${{ secrets.GITLAB_PROJECT_ID }}
         run: terraform init -input=false
 
+      - name: Terraform Validate
+        run: terraform validate
+
       - name: Terraform Drift Check
-        env:
-          TF_HTTP_USERNAME: ${{ secrets.GITLAB_USERNAME }}
-          TF_HTTP_PASSWORD: ${{ secrets.GITLAB_TOKEN }}
-          TF_HTTP_ADDRESS: https://gitlab.com/api/v4/projects/${{ secrets.GITLAB_PROJECT_ID }}/terraform/state/drift-demo
-          TF_HTTP_LOCK_ADDRESS: https://gitlab.com/api/v4/projects/${{ secrets.GITLAB_PROJECT_ID }}/terraform/state/drift-demo/lock
-          TF_HTTP_UNLOCK_ADDRESS: https://gitlab.com/api/v4/projects/${{ secrets.GITLAB_PROJECT_ID }}/terraform/state/drift-demo/lock
-          TF_HTTP_LOCK_METHOD: POST
-          TF_HTTP_UNLOCK_METHOD: DELETE
-          TF_VAR_gitlab_token: ${{ secrets.GITLAB_TOKEN }}
-          TF_VAR_gitlab_project_id: ${{ secrets.GITLAB_PROJECT_ID }}
         shell: bash
         run: |
           set +e
@@ -60,9 +57,9 @@ jobs:
             echo "No drift detected."
             exit 0
           elif [ "$EXIT_CODE" -eq 2 ]; then
-            echo "::error::Drift detected!"
+            echo "::error::Drift detected in GitLab project!"
             exit 2
           else
-            echo "::error::Terraform execution failed."
+            echo "::error::Terraform plan failed."
             exit 1
           fi
