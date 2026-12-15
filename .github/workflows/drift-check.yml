@@ -49,7 +49,7 @@ jobs:
         shell: bash
         run: |
           set +e
-          terraform plan -input=false -detailed-exitcode
+          terraform plan -refresh-only -input=false -detailed-exitcode
           EXIT_CODE=$?
           set -e
 
@@ -57,8 +57,8 @@ jobs:
             echo "No drift detected."
             exit 0
           elif [ "$EXIT_CODE" -eq 2 ]; then
-            echo "::error::Drift detected in GitLab project!"
-            exit 2
+            echo "::error::Drift detected in GitLab Infrastructure!"
+            exit 1
           else
             echo "::error::Terraform plan failed."
             exit 1
