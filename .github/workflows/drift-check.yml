@@ -3,6 +3,19 @@ name: drift-check
 
 on:
   workflow_dispatch:
+    inputs:
+      action:
+        description: "Select Terraform operation"
+        type: choice
+        options:
+          - drift-check
+          - force-unlock
+        default: drift-check
+        required: true
+      LOCK_ID:
+        description: "Terraform state lock ID (required for force-unlock)"
+        type: string
+        required: false
 
   schedule:
     - cron: "17 6 * * *"
@@ -63,3 +76,31 @@ jobs:
             echo "::error::Terraform plan failed."
             exit 1
           fi
+  force-unlock:
+      if: github.event_name == 'workflow_dispatch' && inputs.action == 'force-unlock' && github.ref == 'refs/heads/main'
+      runs-on: ubuntu-latest
+  
+      steps:
+        - uses: actions/checkout@v4
+  
+        - uses: hashicorp/setup-terraform@v3
+          with:
+            terraform_version: "1.17.1"
+            terraform_wrapper: false
+  
+        - name: Validate Lock ID
+          shell: bash
+          env:
+            LOCK_ID: ${{ inputs.LOCK_ID }}
+          run: |
+            if [ -z "$LOCK_ID" ]; then
+              echo "::error::LOCK_ID is required"
+              exit 1
+            fi
+  
+        - run: terraform init -input=false
+  
+        - name: Force Unlock
+          env:
+            LOCK_ID: ${{ inputs.LOCK_ID }}
+          run: terraform force-unlock -force "$LOCK_ID"
