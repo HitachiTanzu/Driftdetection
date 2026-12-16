@@ -1,5 +1,5 @@
 
-name: drift-check
+name: Terraform Drift and Lock Recovery
 
 on:
   workflow_dispatch:
@@ -27,38 +27,36 @@ concurrency:
   group: terraform-drift-check
   cancel-in-progress: false
 
+env:
+  TF_HTTP_USERNAME: ${{ secrets.GITLAB_USERNAME }}
+  TF_HTTP_PASSWORD: ${{ secrets.GITLAB_TOKEN }}
+  TF_HTTP_ADDRESS: https://gitlab.com/api/v4/projects/${{ secrets.GITLAB_PROJECT_ID }}/terraform/state/drift-demo
+  TF_HTTP_LOCK_ADDRESS: https://gitlab.com/api/v4/projects/${{ secrets.GITLAB_PROJECT_ID }}/terraform/state/drift-demo/lock
+  TF_HTTP_UNLOCK_ADDRESS: https://gitlab.com/api/v4/projects/${{ secrets.GITLAB_PROJECT_ID }}/terraform/state/drift-demo/lock
+  TF_HTTP_LOCK_METHOD: POST
+  TF_HTTP_UNLOCK_METHOD: DELETE
+  TF_VAR_gitlab_token: ${{ secrets.GITLAB_TOKEN }}
+  TF_VAR_gitlab_project_id: ${{ secrets.GITLAB_PROJECT_ID }}
+
 jobs:
+
   drift-check:
+    if: github.event_name == 'schedule' || inputs.action == 'drift-check'
     runs-on: ubuntu-latest
 
-    env:
-      TF_HTTP_USERNAME: ${{ secrets.GITLAB_USERNAME }}
-      TF_HTTP_PASSWORD: ${{ secrets.GITLAB_TOKEN }}
-      TF_HTTP_ADDRESS: https://gitlab.com/api/v4/projects/${{ secrets.GITLAB_PROJECT_ID }}/terraform/state/drift-demo
-      TF_HTTP_LOCK_ADDRESS: https://gitlab.com/api/v4/projects/${{ secrets.GITLAB_PROJECT_ID }}/terraform/state/drift-demo/lock
-      TF_HTTP_UNLOCK_ADDRESS: https://gitlab.com/api/v4/projects/${{ secrets.GITLAB_PROJECT_ID }}/terraform/state/drift-demo/lock
-      TF_HTTP_LOCK_METHOD: POST
-      TF_HTTP_UNLOCK_METHOD: DELETE
-      TF_VAR_gitlab_token: ${{ secrets.GITLAB_TOKEN }}
-      TF_VAR_gitlab_project_id: ${{ secrets.GITLAB_PROJECT_ID }}
-
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
+      - uses: actions/checkout@v4
 
-      - name: Setup Terraform
-        uses: hashicorp/setup-terraform@v3
+      - uses: hashicorp/setup-terraform@v3
         with:
           terraform_version: "1.17.1"
           terraform_wrapper: false
 
-      - name: Terraform Init
-        run: terraform init -input=false
+      - run: terraform init -input=false
 
-      - name: Terraform Validate
-        run: terraform validate
+      - run: terraform validate
 
-      - name: Terraform Drift Check
+      - name: Detect Drift
         shell: bash
         run: |
           set +e
@@ -68,39 +66,39 @@ jobs:
 
           if [ "$EXIT_CODE" -eq 0 ]; then
             echo "No drift detected."
-            exit 0
           elif [ "$EXIT_CODE" -eq 2 ]; then
-            echo "::error::Drift detected in GitLab Infrastructure!"
+            echo "::error::Drift detected!"
             exit 1
           else
             echo "::error::Terraform plan failed."
             exit 1
           fi
+
   force-unlock:
-      if: github.event_name == 'workflow_dispatch' && inputs.action == 'force-unlock' && github.ref == 'refs/heads/main'
-      runs-on: ubuntu-latest
-  
-      steps:
-        - uses: actions/checkout@v4
-  
-        - uses: hashicorp/setup-terraform@v3
-          with:
-            terraform_version: "1.17.1"
-            terraform_wrapper: false
-  
-        - name: Validate Lock ID
-          shell: bash
-          env:
-            LOCK_ID: ${{ inputs.LOCK_ID }}
-          run: |
-            if [ -z "$LOCK_ID" ]; then
-              echo "::error::LOCK_ID is required"
-              exit 1
-            fi
-  
-        - run: terraform init -input=false
-  
-        - name: Force Unlock
-          env:
-            LOCK_ID: ${{ inputs.LOCK_ID }}
-          run: terraform force-unlock -force "$LOCK_ID"
+    if: github.event_name == 'workflow_dispatch' && inputs.action == 'force-unlock' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: "1.17.1"
+          terraform_wrapper: false
+
+      - name: Validate Lock ID
+        shell: bash
+        env:
+          LOCK_ID: ${{ inputs.LOCK_ID }}
+        run: |
+          if [ -z "$LOCK_ID" ]; then
+            echo "::error::LOCK_ID is required"
+            exit 1
+          fi
+
+      - run: terraform init -input=false
+
+      - name: Force Unlock
+        env:
+          LOCK_ID: ${{ inputs.LOCK_ID }}
+        run: terraform force-unlock -force "$LOCK_ID"
