@@ -102,3 +102,19 @@ jobs:
         env:
           LOCK_ID: ${{ inputs.LOCK_ID }}
         run: terraform force-unlock -force "$LOCK_ID"
+        
+      - name: Verify Terraform Plan
+        run: terraform plan -refresh-only -input=false -detailed-exitcode
+        continue-on-error: true
+        
+      - name: Record unlock result
+        if: always()
+        run: |
+          {
+            echo "## Terraform Force Unlock"
+            echo "- Workflow: $GITHUB_WORKFLOW"
+            echo "- Run ID: $GITHUB_RUN_ID"
+            echo "- Branch: $GITHUB_REF_NAME"
+            echo "- Lock ID: supplied manually"
+            echo "- Completed at: $(date -u)"
+          } >> "$GITHUB_STEP_SUMMARY"
